@@ -14,3 +14,7 @@ scripts/
 *.db-shm
 *.db-wal
 app.db
+# 本地法律库（约 2 万个法条文件 + 6 MB 索引）绝不进镜像，
+# 运行时由 docker-compose.yml 以只读方式挂载到 /app/lawdb
+lawdb/
+LawData/

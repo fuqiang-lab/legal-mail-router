@@ -85,6 +85,8 @@ SETTING_DEFAULTS = {
     "mcp_enabled": "false",        # 启用 MCP 工具（第二阶段文书分析时供 LLM 调用）
     "mcp_servers": DEFAULT_MCP_SERVERS,  # MCP 服务器配置 JSON（预填北大法宝，Token 占位符 __PKULAW_TOKEN__）
     "mcp_max_turns": "5",           # MCP 工具调用的最大轮次（模型需多轮检索后才输出最终 JSON，默认 5 较稳妥）
+    # ── 本地法律库（法条原文核验，第二阶段文书分析时供 LLM 调用） ──
+    "lawdb_root": "",              # 法律库根目录；留空则用环境变量 LAWDATA_ROOT / BASE_DIR/lawdb（Docker 内为 /app/lawdb）
     "llm_timeout": "180",            # LLM 调用超时（秒），含分析 + 修改版文书
     "context_window_usage_ratio": "0.50",  # 输入占上下文窗口的比例（0.1-0.95）
     "token_estimation_method": "approximate",  # token估算方法: approximate / tiktoken
@@ -174,6 +176,7 @@ async def save_settings(
     mcp_enabled: str = Form("false"),
     mcp_servers: str = Form(""),
     mcp_max_turns: int = Form(5),
+    lawdb_root: str = Form(""),
     llm_timeout: int = Form(180),
     context_window_usage_ratio: str = Form("0.50"),
     token_estimation_method: str = Form("approximate"),
@@ -221,6 +224,7 @@ async def save_settings(
     _save_setting(db, "mcp_enabled", "true" if mcp_enabled.lower() in ("true", "on", "1") else "false")
     _save_setting(db, "mcp_servers", mcp_servers.strip())
     _save_setting(db, "mcp_max_turns", str(mcp_max_turns))
+    _save_setting(db, "lawdb_root", lawdb_root.strip())
     _save_setting(db, "llm_timeout", str(llm_timeout))
     _save_setting(db, "context_window_usage_ratio", context_window_usage_ratio.strip())
     _save_setting(db, "token_estimation_method", token_estimation_method.strip())
@@ -420,6 +424,57 @@ async def mcp_list_tools(config: str = "", db: Session = Depends(get_db)):
             "tools": [],
         }
     return await asyncio.to_thread(list_mcp_tools, servers)
+
+
+@router.get("/lawdb-status")
+async def lawdb_status(root: str = "", db: Session = Depends(get_db)):
+    """返回本地法律库状态（只读），用于设置页「检测法律库」按钮。
+
+    root: 可选，设置页输入框里的路径（检测未保存的改动）；为空时用已保存设置
+          + 环境变量 LAWDATA_ROOT + BASE_DIR/lawdb 的解析结果。
+
+    纯同步文件 I/O，不需要 to_thread：法律库模块刻意不依赖 mcp SDK / anyio，
+    以免与 BaseHTTPMiddleware 的取消作用域冲突（见 lawdb 模块文档）。
+    """
+    from app.services.lawdb import LawDB, resolve_lawdb_root
+
+    setting_val = root.strip() if root and root.strip() else (_get_setting(db, "lawdb_root") or "")
+    resolved = resolve_lawdb_root(setting_val)
+    if not resolved:
+        return {
+            "success": False,
+            "available": False,
+            "root": (setting_val or "").strip(),
+            "message": (
+                "未找到可用的本地法律库目录。请确认："
+                "① Docker 部署时 docker-compose.yml 已挂载宿主法律库到 /app/lawdb；"
+                "② 目录权限允许容器内 uid 10001 读取（chmod -R a+rX）；"
+                "③ 目录下存在 _index.json 索引文件。"
+            ),
+        }
+    try:
+        status = LawDB(resolved).status()
+    except Exception as e:  # noqa: BLE001 — 状态检测失败不应抛出 500
+        logger.warning("本地法律库状态检测失败: [%s] %s", type(e).__name__, str(e)[:200])
+        return {"success": False, "available": False, "root": resolved,
+                "message": f"法律库检测失败: [{type(e).__name__}] {str(e)[:200]}"}
+    available = bool(status.get("available"))
+    if available:
+        msg = (f"法律库可用：{status.get('titles') or 0} 部法规 / {status.get('total') or 0} 个文件"
+               f"（索引生成于 {status.get('generated_at') or '未知'}）")
+    else:
+        msg = status.get("reason") or "法律库不可用（索引缺失或为空）"
+    return {
+        "success": available,
+        "available": available,
+        "root": resolved,
+        "total": status.get("total") or 0,
+        "titles": status.get("titles") or 0,
+        "categories": status.get("categories") or 0,
+        "generated_at": status.get("generated_at") or "",
+        "reason": status.get("reason") or "",
+        "message": msg,
+    }
 
 
 

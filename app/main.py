@@ -3,6 +3,7 @@
 """
 import logging
 import os
+import threading
 import base64
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -42,6 +43,43 @@ def _load_or_create_session_key():
         pass  # Windows 下 chmod 可能不支持，忽略
     logger.info("已生成新的 session 密钥并持久化保存")
     return key
+
+
+def _prewarm_lawdb() -> None:
+    """后台线程预热本地法律库索引，避免首封邮件分析时同步加载拖慢响应。
+
+    法律库目录不存在时静默跳过（未部署法律库的机器行为完全不变）；
+    预热失败只记 warning，绝不阻断启动。
+    """
+    def _worker():
+        try:
+            from app.database import SessionLocal
+            from app.routes.settings import _get_setting
+            from app.services.lawdb import get_lawdb, resolve_lawdb_root
+
+            db = SessionLocal()
+            try:
+                root = resolve_lawdb_root(_get_setting(db, "lawdb_root") or "")
+            finally:
+                db.close()
+            if not root:
+                logger.info("本地法律库未配置或目录不存在，法条核验功能关闭")
+                return
+            st = get_lawdb(root).status()
+            if st.get("available"):
+                logger.info(
+                    "本地法律库预热完成：%s 部法规 / %s 个文件（索引生成于 %s）",
+                    st.get("titles"), st.get("total"), st.get("generated_at"),
+                )
+            else:
+                logger.warning("本地法律库不可用：%s", st.get("reason") or "未知原因")
+        except Exception as e:  # noqa: BLE001 — 预热失败不影响启动
+            logger.warning("本地法律库预热失败: [%s] %s", type(e).__name__, str(e)[:200])
+
+    try:
+        threading.Thread(target=_worker, name="lawdb-prewarm", daemon=True).start()
+    except Exception as e:  # noqa: BLE001
+        logger.warning("本地法律库预热线程启动失败: [%s] %s", type(e).__name__, str(e)[:150])
 
 
 _session_key = _load_or_create_session_key()
@@ -87,6 +125,10 @@ async def lifespan(app: FastAPI):
         init_admin_password(db2)
     finally:
         db2.close()
+
+    # 后台预热本地法律库索引（6 MB 级 JSON，首次加载约 0.1~1 s）
+    # 后台线程执行：法律库缺失/损坏都不影响启动，/health 必须保持可用。
+    _prewarm_lawdb()
 
     yield
 

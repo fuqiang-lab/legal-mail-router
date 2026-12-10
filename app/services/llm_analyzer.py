@@ -60,6 +60,18 @@ _MCP_USAGE_INSTRUCTION = """## 法律检索工具（MCP）
 5. 工具调用失败或未返回结果时，正常按现有知识与逻辑完成分析，不要中断，也不要编造引用链接。
 """
 
+# 本地法律库（法条原文核验）工具引导语：仅在挂载了本地法律库时注入。
+# 与上面的 MCP 引导语可并存（MCP 查权威库、本地库核验逐字原文），
+# 两者冲突时以本地法律库原文为准。
+_LAWDB_USAGE_INSTRUCTION = """## 本地法律库（法条原文核验，最高优先级）
+本次分析已挂载服务器本地法律库，其中是该法条的逐字原文。要求：
+1. 凡需引用具体法条（写「《某某法》第X条」），必须先用 lawdb_get_article / lawdb_get_articles 取得该条原文，再依据原文表述分析。
+2. 不确定法规全名或条号时，先用 lawdb_search_law 查法规名、lawdb_search_article 按内容找条号，拿到条号后再精确取条。
+3. 严禁凭记忆写出条文内容或条号。工具返回 ERROR（法规未收录 / 条号不存在）时不得编造该条内容：要么改引其它已取到原文的条款，要么在文中明确标注「该条未经本地库核验」后继续分析。
+4. 与北大法宝 MCP 检索结果不一致时，以本地法律库原文为准，并提示可能存在版本差异。
+5. 报告末尾「引用依据」只列出本工具实际返回过原文的条款。
+"""
+
 
 def _split_prompt_header(text: str) -> tuple[str, str]:
     """拆分提示词文件的头部元数据与正文，返回 (caps 原文, 正文)。
@@ -582,6 +594,7 @@ async def analyze_email(
     mcp_servers: list = None,
     mcp_max_turns: int = 5,
     doc_type: str | None = None,
+    lawdb_root: str | None = None,
 ) -> dict:
     """
     使用 LLM 分析邮件（含附件文本）—— 第二阶段文书分析
@@ -594,6 +607,10 @@ async def analyze_email(
     mcp_servers: MCP 服务器配置（list of {name,url,headers} 或兼容形态）。非空时启用 MCP 工具
                  调用循环（如北大法宝法规检索），模型可实时查法规并在报告/修改版文书末尾附引用链接。
     mcp_max_turns: MCP 工具调用的最大轮次（每轮可含多个工具调用），超出则取当前内容。
+
+    lawdb_root: 本地法律库根目录（约 2 万个法条 markdown）。非空且目录可用时，
+                额外挂载 lawdb_* 本地工具，要求模型引用法条前先取原文；分析结束后
+                还会对报告中所有「《法》第X条」引用做一次事后核验并标注未收录项。
 
     返回:
     {
@@ -638,6 +655,7 @@ async def analyze_email(
     # ── MCP 工具连接（如北大法宝法规检索） ──
     mcp_client = None
     mcp_used = False
+    tool_used = False
     if mcp_servers:
         from app.services.mcp_client import MCPClient, parse_server_configs
         parsed = parse_server_configs(mcp_servers)
@@ -661,6 +679,28 @@ async def analyze_email(
                     except Exception:
                         pass
                 mcp_client = None
+
+    # ── 本地法律库工具（法条原文核验） ──
+    # 纯同步文件 I/O，不启 MCP/anyio 任务组：避免与 BaseHTTPMiddleware 的取消作用域冲突。
+    lawdb = None
+    lawdb_available = False
+    if lawdb_root:
+        try:
+            from app.services.lawdb import get_lawdb
+            lawdb = get_lawdb(lawdb_root)
+            lawdb_available = bool(lawdb.available)
+        except Exception as e:
+            logger.warning("本地法律库初始化失败，本次分析不挂载法条核验工具: [%s] %s",
+                           type(e).__name__, str(e)[:200])
+            lawdb = None
+    if lawdb_available:
+        lawdb.new_session()  # 重置本次分析的检索文件预算
+        prompt += "\n\n" + _LAWDB_USAGE_INSTRUCTION
+        st = lawdb.status()
+        logger.info("本地法律库已启用：%d 部法规 / %d 条（%s）",
+                    st.get("titles") or 0, st.get("total") or 0, lawdb_root)
+    else:
+        lawdb = None
 
     # 确保 api_url 以 /v1 结尾的格式
     if not api_url.endswith("/chat/completions"):
@@ -703,9 +743,15 @@ async def analyze_email(
         "max_tokens": max_tokens,
         "temperature": temperature,
     }
-    use_tools = mcp_client is not None and mcp_client.has_tools()
+    # 工具集合 = MCP 远端工具 + 本地法律库工具；两者可同时启用
+    tools = []
+    if mcp_client is not None and mcp_client.has_tools():
+        tools.extend(mcp_client.list_openai_tools())
+    if lawdb is not None:
+        tools.extend(lawdb.list_openai_tools())
+    use_tools = bool(tools)
     if use_tools:
-        payload["tools"] = mcp_client.list_openai_tools()
+        payload["tools"] = tools
 
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
@@ -721,9 +767,10 @@ async def analyze_email(
                     content = (msg.get("content") or "").strip()
                     break
 
-                # 工具调用轮：执行 MCP 工具并把结果回填给模型
-                mcp_used = True
-                logger.info("LLM 请求调用 %d 个 MCP 工具", len(tool_calls))
+                # 工具调用轮：执行工具并把结果回填给模型
+                # 本地 lawdb_* 工具优先按名字分派（同步文件 I/O），其余走 MCP 客户端
+                tool_used = True
+                logger.info("LLM 请求调用 %d 个工具", len(tool_calls))
                 messages.append({
                     "role": "assistant",
                     "content": msg.get("content"),
@@ -738,7 +785,12 @@ async def analyze_email(
                         args = {}
                     if not name:
                         continue
-                    result_text = await mcp_client.call(name, args)
+                    if lawdb is not None and name.startswith("lawdb_"):
+                        result_text = lawdb.call(name, args)
+                    elif mcp_client is not None:
+                        result_text = await mcp_client.call(name, args)
+                    else:
+                        result_text = f"ERROR: 本地法律库工具「{name}」调用失败: [RuntimeError] 法律库目录不可用"
                     messages.append({
                         "role": "tool",
                         "tool_call_id": tc.get("id"),
@@ -748,14 +800,15 @@ async def analyze_email(
             else:
                 # 达到最大轮次仍无最终内容
                 content = ""
-                logger.warning("MCP 工具调用达到最大轮次 %d，未获得最终 JSON 内容", mcp_max_turns or 5)
+                logger.warning("工具调用达到最大轮次 %d，未获得最终 JSON 内容", mcp_max_turns or 5)
 
-            # MCP 工具循环未收敛（模型持续请求工具但始终不输出最终 JSON）的优雅降级：
-            # 用「不含工具定义、不含 MCP 引导语」的原始消息重跑一次普通分析，
-            # 保证 MCP 失败 / 模型不收敛不会让整篇文书分析失败（回归到 MCP 之前的可用行为）。
+            # 工具循环未收敛（模型持续请求工具但始终不输出最终 JSON）的优雅降级：
+            # 用「不含工具定义、不含 MCP/本地库引导语」的原始消息重跑一次普通分析，
+            # 保证工具失败 / 模型不收敛不会让整篇文书分析失败（回归到启用工具之前的可用行为）。
+            # 注意 prompt_base 在任何引导语拼接之前留档，天然不含 _LAWDB_USAGE_INSTRUCTION。
             if use_tools and not content:
                 logger.warning(
-                    "MCP 工具循环在 %d 轮内未收敛，回退为不使用工具的普通分析（避免整篇分析失败）",
+                    "工具循环在 %d 轮内未收敛，回退为不使用工具的普通分析（避免整篇分析失败）",
                     (mcp_max_turns or 5),
                 )
                 if use_vision:
@@ -808,7 +861,11 @@ async def analyze_email(
         return _fallback_analysis(f"LLM 返回内容无法解析为 JSON: {content[:100]!r}")
 
     try:
-        return _finalize_with_citations(_validate_llm_output(result), mcp_used, mcp_client)
+        return _finalize_with_citations(
+            _verify_lawdb_citations(_validate_llm_output(result), lawdb),
+            mcp_used,
+            mcp_client,
+        )
     except (ValueError, TypeError) as e:
         logger.error(f"LLM 响应校验失败: {e}, content={content[:200]}")
         return _fallback_analysis(f"LLM 响应校验失败: {e}")
@@ -1087,6 +1144,7 @@ async def analyze_email_two_stage(
     mcp_servers: list = None,
     mcp_max_turns: int = 5,
     classifier_max_tokens: int = _CLASSIFY_MIN_MAX_TOKENS,
+    lawdb_root: str | None = None,
 ) -> dict:
     """两阶段邮件分析编排。
 
@@ -1176,6 +1234,7 @@ async def analyze_email_two_stage(
         mcp_servers=mcp_servers,
         mcp_max_turns=mcp_max_turns,
         doc_type=doc_type,
+        lawdb_root=lawdb_root,
     )
 
     # 合并：doc_type/confidence 以第一阶段识别结果为准（保证路由与日志稳定）
@@ -1199,6 +1258,109 @@ async def analyze_email_two_stage(
 
 
 _VALID_URGENCIES = frozenset({"high", "medium", "low"})
+
+# 事后核验用的引用识别：仅匹配「《法规全名》第X条」的完整形态，
+# 避免把「本办法第5条」「前述第3条」这类无法定位法规的简称误判为未收录。
+_CITE_PATTERN = re.compile(
+    r"《([^》]{2,60})》\s*第\s*([0-9零〇一二三四五六七八九十百千万两]+)\s*条(之[一二三四五六七八九十]+)?"
+)
+
+
+def _verify_lawdb_citations(validated: dict, lawdb) -> dict:
+    """事后核验：把报告/修改版文书里每条「《法规》第X条」拿到本地库比对。
+
+    提示词只能"要求"模型先取原文，模型仍可能跳过工具直接凭记忆写引用，
+    因此这里做一次兜底核验：本地库查不到的引用就地标注待人工核验，
+    查得到的追加「【引用依据·本地核验】」小节列出条文原文首句，便于审阅比对。
+    本地库不可用、或输出中没有任何引用时原样返回。
+    """
+    if lawdb is None:
+        return validated
+    ai = str(validated.get("ai_interpretation") or "")
+    rd = str(validated.get("revised_document") or "")
+    # (法规名, 规范条号「第301条」, 文中原始引用串《法》第三百零一条)
+    cites: list[tuple[str, str, str]] = []
+    seen = set()
+    for text in (ai, rd):
+        if not text:
+            continue
+        for m in _CITE_PATTERN.finditer(text):
+            title = m.group(1).strip()
+            no = f"第{m.group(2)}条{m.group(3) or ''}"
+            if (title, no) not in seen:
+                seen.add((title, no))
+                cites.append((title, no, m.group(0)))
+    if not cites:
+        return validated
+
+    unverified: list[tuple[str, str]] = []  # (文中原始引用串, 展示用《法》第N条)
+    verified: list[tuple[str, str, str]] = []
+    for title, no, raw in cites[:20]:  # 单篇最多核验 20 条，避免无谓的全文扫描
+        try:
+            res = lawdb.verify_citation(title, no)
+        except Exception as e:  # noqa: BLE001 — 核验失败不影响分析结果
+            logger.debug("法条核验异常《%s》%s: %s", title, no, e)
+            continue
+        if res.get("found"):
+            verified.append((res.get("title") or title, res.get("article") or no, res.get("text") or ""))
+        else:
+            unverified.append((raw, f"《{title}》{res.get('article') or no}"))
+
+    if unverified:
+        note = "（⚠️ 本地法律库未收录，待人工核验）"
+        logger.warning("LLM 引用了本地法律库未收录的条款: %s",
+                       "、".join(disp for _raw, disp in unverified[:10]))
+        raws = [raw for raw, _disp in unverified]
+        validated["ai_interpretation"] = _append_note(ai, raws, note) if ai else ai
+        if rd:
+            validated["revised_document"] = _append_note(rd, raws, note)
+
+    if verified:
+        lines = ["【引用依据·本地核验】"]
+        for title, no, text in verified[:10]:
+            snippet = (text or "").strip().replace("\n", " ")
+            if len(snippet) > 120:
+                snippet = snippet[:120] + "…"
+            lines.append(f"- 《{title}》{no}：{snippet}")
+        block = "\n".join(lines)
+        # 注意：必须基于 validated 里的最新文本（可能已追加过 ⚠️ 标注），
+        # 不能用函数开头的原始 ai/rd，否则会覆盖掉上面的未核验标注。
+        # 小节只需出现一次（正式分析每篇只调用一次本函数，但重跑必须幂等）。
+        marker = "【引用依据·本地核验】"
+        cur_ai = str(validated.get("ai_interpretation") or "")
+        cur_rd = str(validated.get("revised_document") or "")
+        if marker in cur_ai or marker in cur_rd:
+            logger.debug("跳过本地核验依据追加（已存在 %s 小节）", marker)
+        elif cur_ai:
+            validated["ai_interpretation"] = (cur_ai + "\n\n" + block).strip()
+        elif cur_rd:
+            validated["revised_document"] = (cur_rd + "\n\n" + block).strip()
+    return validated
+
+
+def _append_note(text: str, raws: list[str], note: str) -> str:
+    """在未核验的引用串之后就地追加提示，不改动原有语境。
+
+    raws 必须是文中真实出现的引用串（如「《中华人民共和国民法典》第9000条」），
+    不能用重新拼装的「法规名 + 条号」，否则定位不到原文位置。
+    已有提示的位置跳过，防止重复运行叠加。
+    """
+    out = text or ""
+    for raw in raws:
+        if not raw:
+            continue
+        pos = 0
+        while True:
+            idx = out.find(raw, pos)
+            if idx < 0:
+                break
+            end = idx + len(raw)
+            if out[end:end + len(note)] == note:
+                pos = end
+                continue
+            out = out[:end] + note + out[end:]
+            pos = end + len(note)
+    return out
 
 
 def _finalize_with_citations(validated: dict, mcp_used: bool, mcp_client) -> dict:

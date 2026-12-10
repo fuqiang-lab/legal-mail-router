@@ -17,6 +17,12 @@ DB_PATH = DATA_DIR / "legal_mail.db"
 ATTACHMENTS_DIR = DATA_DIR / "attachments"
 ATTACHMENTS_DIR.mkdir(parents=True, exist_ok=True)
 
+# ── 本地法律库（法条核验）根目录 ──
+# 只读外部数据，本系统只读不写。Docker 部署时由 docker-compose.yml 把宿主
+# 法律库只读挂载到 /app/lawdb（即 BASE_DIR/lawdb），可用 LAWDATA_ROOT 覆盖。
+# 目录不存在时法律库功能自动降级关闭，不影响邮件分析主流程。
+LAWDATA_ROOT = Path(os.getenv("LAWDATA_ROOT") or (BASE_DIR / "lawdb")).expanduser()
+
 
 def resolve_attachment_path(file_path: str) -> Path:
     """解析附件完整路径，兼容绝对路径和传统相对路径两种存储格式

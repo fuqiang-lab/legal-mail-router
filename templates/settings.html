@@ -361,6 +361,36 @@
         </div>
     </div>
 
+    <!-- 本地法律库（法条原文核验） -->
+    <div class="card">
+        <div class="card-header"><h3>📚 本地法律库（法条原文核验）</h3></div>
+        <div class="card-body">
+            <div class="form-group">
+                <label for="lawdb_root">法律库根目录</label>
+                <input type="text" id="lawdb_root" name="lawdb_root"
+                       value="{{ settings.lawdb_root or '' }}"
+                       class="form-control" style="width:100%;font-family:monospace;"
+                       placeholder="/app/lawdb（留空则用环境变量 LAWDATA_ROOT）">
+                <div class="form-hint">
+                    指向服务器硬盘上的法条库目录（内含 <code>_index.json</code> 与按法规分目录的 <code>.md</code> 文件）。
+                    Docker 部署时由 <code>docker-compose.yml</code> 把宿主目录<strong>只读</strong>挂载到容器内 <code>/app/lawdb</code>，
+                    此处留空即可。<strong>不填或目录不存在时该功能自动关闭</strong>，不影响邮件分析主流程。
+                </div>
+            </div>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="testLawdb()" id="lawdb-test-btn">
+                    🔍 检测法律库
+                </button>
+                <span id="lawdb-test-result" style="font-size:13px;color:var(--text-muted);"></span>
+            </div>
+            <div class="form-hint" style="margin-top:12px;">
+                启用后，LLM 需引用法条时必须先调用 <code>lawdb_*</code> 工具取得条文原文，禁止凭记忆作答；
+                分析结束后系统还会把报告中每条「《法规》第X条」拿到本地库再核验一次，
+                查不到的引用会就地标注「⚠️ 本地法律库未收录，待人工核验」，查到的汇总到「【引用依据·本地核验】」小节。
+            </div>
+        </div>
+    </div>
+
     <!-- 日志与报告 -->
     <div class="card">
         <div class="card-header"><h3>📋 日志与报告</h3></div>
@@ -613,6 +643,29 @@ function toggleReviewTemplateFields(enabled) {
 function toggleMcpFields(enabled) {
     var group = document.getElementById('mcp-fields-group');
     if (group) group.style.display = enabled ? '' : 'none';
+}
+
+async function testLawdb() {
+    var btn = document.getElementById('lawdb-test-btn');
+    var result = document.getElementById('lawdb-test-result');
+    var rootInput = document.getElementById('lawdb_root');
+    // 优先检测输入框里的当前路径（可能尚未保存），空则交给后端按已保存设置/环境变量解析
+    var rootVal = rootInput ? rootInput.value.trim() : '';
+    if (btn) { btn.disabled = true; btn.textContent = '检测中…'; }
+    if (result) { result.textContent = ''; result.style.color = 'var(--text-muted)'; }
+    try {
+        var url = '/settings/lawdb-status' + (rootVal ? ('?root=' + encodeURIComponent(rootVal)) : '');
+        const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        const data = await resp.json();
+        if (result) {
+            result.textContent = data.message || (data.success ? '法律库可用' : '法律库不可用');
+            result.style.color = data.success ? '#16a34a' : '#dc2626';
+        }
+    } catch (e) {
+        if (result) { result.textContent = '检测失败: ' + e; result.style.color = '#dc2626'; }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔍 检测法律库'; }
+    }
 }
 
 async function testMcpTools() {

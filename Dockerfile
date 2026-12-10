@@ -43,6 +43,10 @@ COPY static/ ./static/
 COPY LLM提示词模板.md ./
 COPY 分析提示词/ ./分析提示词/
 
+# 本地法律库（法条原始文本）不进镜像：约 2 万个文件，且需随法规修订独立更新。
+# 运行时由 docker-compose.yml 挂载到 /app/lawdb（见 app/settings.py 的
+# LAWDATA_ROOT）。目录缺失时法律库功能自动降级关闭，不影响启动与健康检查。
+
 # 创建数据目录并以非 root 用户运行（降低容器被攻破后的影响面）
 RUN mkdir -p /app/data/attachments && \
     useradd -r -m -u 10001 appuser && \

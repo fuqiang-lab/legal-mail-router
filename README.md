@@ -230,6 +230,7 @@ docker compose up -d
 | `TZ` | — | 时区（建议 `Asia/Shanghai`） |
 | `FORCE_HTTPS` | `false` | 设为 `true` 启用 secure cookie（公网部署必须） |
 | `DOCKER_CONTAINER` | — | Docker 自动检测，端口由 env 控制 |
+| `LAWDATA_ROOT` | `/app/lawdb` | 本地法律库根目录（法条原文核验）；目录不存在时该功能自动关闭 |
 
 ## 数据持久化
 
@@ -252,6 +253,19 @@ docker compose up -d
 
 ### MCP 工具（法律检索，可选）
 6. **系统设置 → 🔗 MCP 工具（法律检索）** — 启用；配置已预填北大法宝 9 个服务器，只需把其中的 Token 占位符 `__PKULAW_TOKEN__` 替换为你的真实 Token 并保存。点击「列出可用工具」验证连接。启用后，LLM 在第二阶段文书分析时可调用这些工具查询权威法规，依据返回的条文原文引用，并在报告/修改版文书末尾自动附来源链接。MCP 连接失败时自动降级为普通分析，不影响邮件流转。
+
+### 本地法律库（法条原文核验，可选）
+7. **系统设置 → 📚 本地法律库** — 把法条库目录（含 `_index.json` 与按法规分目录的 `.md`）放到服务器硬盘上，Docker 部署时由 `docker-compose.yml` **只读**挂载到容器内 `/app/lawdb`；也可在该页填写绝对路径覆盖。点击「检测法律库」查看可用性。
+
+启用后，LLM 在第二阶段文书分析中，凡要引用具体法条必须先调用 `lawdb_*` 工具取得**逐字原文**（提示词明确禁止凭记忆写条文），分析结束后系统还会对报告中每条「《法规》第X条」做一次事后核验：
+
+| 情况 | 系统行为 |
+|------|----------|
+| 本地库有该条 | 汇总到报告末尾「【引用依据·本地核验】」小节，列出条文原文首句 |
+| 本地库没有该条 | 在该引用后就地标注「（⚠️ 本地法律库未收录，待人工核验）」 |
+| 目录缺失/无权限 | 静默关闭该功能，邮件分析主流程与 `/health` 不受影响 |
+
+法律库为纯只读数据，系统只读不写；更新语料后无需重启容器（索引按自身 mtime 自动重载）。
 
 ## 转发决策流程
 
@@ -474,6 +488,32 @@ python run.py check
 - Docker 重建镜像即可（镜像内置 `libreoffice-writer-nogui`）：`docker compose build && docker compose up -d`
 - 宿主机运行需自行安装，例如 Debian/Ubuntu：`apt-get install -y --no-install-recommends libreoffice-writer-nogui`
 - PDF / 扫描件原文无法还原版式，始终走回退路径；如需保留格式，请提供 `.doc` / `.docx` 原始文件
+
+### 本地法律库不可用（设置页「检测法律库」报错）
+
+按「宿主路径 → compose 挂载 → 容器内路径 → 权限」四步排查：
+
+```bash
+# 1. 容器内能否看到挂载目录（应为宿主法律库内容）
+docker compose exec legal-mail-router ls /app/lawdb
+
+# 2. 索引文件是否就位（缺 _index.json 即判定不可用）
+docker compose exec legal-mail-router ls -l /app/lawdb/_index.json
+
+# 3. 容器内用户 uid=10001 能否读取（宿主机执行，让所有用户可读可进目录）
+chmod -R a+rX /srv/LawData/lawdb
+
+# 4. SELinux 主机需给挂载加标签（compose 里把 :ro 改成 :ro,z）
+```
+
+| 现象 | 原因 | 修复 |
+|------|------|------|
+| `/app/lawdb` 不存在或为空 | compose 未挂载，或宿主路径写错 | 检查 `LAWDATA_HOST_PATH`（默认 `../LawData/lawdb`）并 `docker compose up -d` 重建 |
+| `Permission denied` | 宿主目录权限不含 `o+r`/`o+x`，容器 uid 10001 读不到 | `chmod -R a+rX <宿主目录>` |
+| SELinux 主机仍拒绝 | 未打 SELinux 标签 | 挂载改为 `:ro,z` |
+| 中文文件名读不到 | 宿主文件名编码非 UTF-8 | 统一转成 UTF-8 文件名 |
+
+法律库不可用只影响法条核验，不阻断邮件分析；`/health` 始终可用。
 
 ## License
 

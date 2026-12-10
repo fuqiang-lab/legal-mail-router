@@ -617,6 +617,20 @@ def _process_one_email(eml, idx: int, ctx: dict, db):
         logger.warning("读取 MCP 配置失败（本封邮件不使用工具）: [%s] %s", type(e).__name__, str(e)[:150])
         mcp_servers = []
 
+    # ── 本地法律库（法条原文核验，仅用于第二阶段文书分析） ──
+    # 目录不可用时 lawdb_root 为 None，整条法条核验能力自动关闭，不影响主流程。
+    lawdb_root = None
+    try:
+        from app.routes.settings import _get_setting
+        from app.services.lawdb import resolve_lawdb_root
+        lawdb_root = resolve_lawdb_root(_get_setting(db, "lawdb_root") or "")
+        if lawdb_root:
+            logger.info("本地法律库已启用：%s", lawdb_root)
+    except Exception as e:
+        logger.warning("读取本地法律库配置失败（本封邮件不做法条核验）: [%s] %s",
+                       type(e).__name__, str(e)[:150])
+        lawdb_root = None
+
     # ── 预分类：确定附件分组 ──
     groups = _classify_attachments(eml, per_att_results, ctx, db)
     if groups == [list(range(len(eml.attachments)))] or len(groups) <= 1:
@@ -675,6 +689,7 @@ def _process_one_email(eml, idx: int, ctx: dict, db):
             classifier_cfg=ctx.get("classifier_cfg"),
             mcp_servers=mcp_servers,
             mcp_max_turns=mcp_max_turns,
+            lawdb_root=lawdb_root,
         )
         all_analyses.append(g_analysis)
         if g_failed:
@@ -974,7 +989,8 @@ def _run_llm_analysis(llm_cfg, eml, log, attachment_texts: str, unocr_images: li
                       token_method: str = "approximate",
                       classifier_cfg: dict = None,
                       mcp_servers: list = None,
-                      mcp_max_turns: int = 5) -> tuple[dict | None, bool]:
+                      mcp_max_turns: int = 5,
+                      lawdb_root: str = None) -> tuple[dict | None, bool]:
     """执行 LLM 分析（含重试），返回 (analysis, llm_failed)"""
     from app.services.email_fetcher import _run_async_safe
     from app.services.llm_analyzer import analyze_email_two_stage
@@ -1026,6 +1042,7 @@ def _run_llm_analysis(llm_cfg, eml, log, attachment_texts: str, unocr_images: li
                     classifier_cfg=classifier_cfg,
                     mcp_servers=mcp_servers,
                     mcp_max_turns=mcp_max_turns,
+                    lawdb_root=lawdb_root,
                     classifier_max_tokens=(classifier_cfg or {}).get("max_tokens") or 0,
                 )
             )

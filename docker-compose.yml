@@ -16,7 +16,18 @@ services:
       # 无需重建镜像（容器内仅读取该目录）。
       # 注意：若宿主该目录为空，文书类型清单将只剩系统固定类型。
       - ./分析提示词:/app/分析提示词:ro
+      # 本地法律库（法条原文核验）：只读挂载，应用只读取不写入。
+      # 宿主路径用 LAWDATA_HOST_PATH 覆盖（或写进 .env），默认假设法律库与
+      # 项目目录同级。容器内固定为 /app/lawdb，与 app/settings.py 的
+      # LAWDATA_ROOT 默认值一致，无需改代码。
+      # 注意：容器以非 root 用户 (uid 10001) 运行，宿主法律库需可读可进入：
+      #   chmod -R a+rX /srv/LawData/lawdb
+      # SELinux/AppArmor 宿主（RHEL/CentOS/Fedora）需把 :ro 改为 :ro,z
+      # 未挂载/路径写错时法律库功能自动降级关闭，不影响邮件分析主流程。
+      - ${LAWDATA_HOST_PATH:-../LawData/lawdb}:/app/lawdb:ro
     environment:
       - TZ=Asia/Shanghai
       - PORT=${PORT:-8020}
+      # 法律库根目录（容器内挂载点），与 app/settings.py 默认值一致
+      - LAWDATA_ROOT=/app/lawdb
     # 健康检查已在 Dockerfile 中定义，此处不重复
