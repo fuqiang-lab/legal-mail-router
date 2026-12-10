@@ -86,7 +86,7 @@ SETTING_DEFAULTS = {
     "mcp_servers": DEFAULT_MCP_SERVERS,  # MCP 服务器配置 JSON（预填北大法宝，Token 占位符 __PKULAW_TOKEN__）
     "mcp_max_turns": "5",           # MCP 工具调用的最大轮次（模型需多轮检索后才输出最终 JSON，默认 5 较稳妥）
     # ── 本地法律库（法条原文核验，第二阶段文书分析时供 LLM 调用） ──
-    "lawdb_root": "",              # 法律库根目录；留空则用环境变量 LAWDATA_ROOT / BASE_DIR/lawdb（Docker 内为 /app/lawdb）
+    "lawdb_root": "",              # 法律库根目录；留空则用环境变量 LDR_LAW_MD_DIR / BASE_DIR/lawdb（Docker 内为 /app/lawdb）
     "llm_timeout": "180",            # LLM 调用超时（秒），含分析 + 修改版文书
     "context_window_usage_ratio": "0.50",  # 输入占上下文窗口的比例（0.1-0.95）
     "token_estimation_method": "approximate",  # token估算方法: approximate / tiktoken
@@ -431,7 +431,7 @@ async def lawdb_status(root: str = "", db: Session = Depends(get_db)):
     """返回本地法律库状态（只读），用于设置页「检测法律库」按钮。
 
     root: 可选，设置页输入框里的路径（检测未保存的改动）；为空时用已保存设置
-          + 环境变量 LAWDATA_ROOT + BASE_DIR/lawdb 的解析结果。
+          + 环境变量 LDR_LAW_MD_DIR + BASE_DIR/lawdb 的解析结果。
 
     纯同步文件 I/O，不需要 to_thread：法律库模块刻意不依赖 mcp SDK / anyio，
     以免与 BaseHTTPMiddleware 的取消作用域冲突（见 lawdb 模块文档）。

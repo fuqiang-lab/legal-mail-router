@@ -370,7 +370,7 @@
                 <input type="text" id="lawdb_root" name="lawdb_root"
                        value="{{ settings.lawdb_root or '' }}"
                        class="form-control" style="width:100%;font-family:monospace;"
-                       placeholder="/app/lawdb（留空则用环境变量 LAWDATA_ROOT）">
+                       placeholder="/app/lawdb（留空则用环境变量 LDR_LAW_MD_DIR）">
                 <div class="form-hint">
                     指向服务器硬盘上的法条库目录（内含 <code>_index.json</code> 与按法规分目录的 <code>.md</code> 文件）。
                     Docker 部署时由 <code>docker-compose.yml</code> 把宿主目录<strong>只读</strong>挂载到容器内 <code>/app/lawdb</code>，

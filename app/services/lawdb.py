@@ -150,8 +150,8 @@ class LawDB:
 
     def __init__(self, root: str | os.PathLike | None = None):
         if root is None or str(root).strip() == "":
-            from app.settings import LAWDATA_ROOT
-            root = LAWDATA_ROOT
+            from app.settings import LDR_LAW_MD_DIR
+            root = LDR_LAW_MD_DIR
         self.root = Path(root).expanduser()
         self._lock = threading.RLock()
         self._entries: list[LawEntry] | None = None
@@ -760,7 +760,7 @@ def list_local_tools(root: str | os.PathLike | None = None) -> list[dict]:
 def resolve_lawdb_root(setting_value: str = "") -> str | None:
     """解析本地法律库根目录，返回可用目录字符串；不可用时返回 None。
 
-    优先级：系统设置 lawdb_root（非空即覆盖）→ 环境变量 LAWDATA_ROOT → BASE_DIR/lawdb
+    优先级：系统设置 lawdb_root（非空即覆盖）→ 环境变量 LDR_LAW_MD_DIR → BASE_DIR/lawdb
     （Docker 中即 /app/lawdb，由 compose 只读挂载宿主法律库）。
     目录不存在或不是目录时返回 None —— 调用方据此静默关闭法条核验，
     保证没部署法律库的机器照常运行邮件分析主流程。
@@ -770,10 +770,10 @@ def resolve_lawdb_root(setting_value: str = "") -> str | None:
     if raw:
         candidates.append(Path(raw).expanduser())
     try:
-        from app.settings import LAWDATA_ROOT  # 已包含 env 覆盖与 BASE_DIR 兜底
-        candidates.append(Path(LAWDATA_ROOT).expanduser())
+        from app.settings import LDR_LAW_MD_DIR  # 已包含 env 覆盖与 BASE_DIR 兜底
+        candidates.append(Path(LDR_LAW_MD_DIR).expanduser())
     except Exception:  # noqa: BLE001 — 导入失败不应影响主流程
-        env_root = os.getenv("LAWDATA_ROOT")
+        env_root = os.getenv("LDR_LAW_MD_DIR")
         if env_root:
             candidates.append(Path(env_root).expanduser())
 

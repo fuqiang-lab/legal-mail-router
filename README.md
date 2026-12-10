@@ -230,7 +230,7 @@ docker compose up -d
 | `TZ` | — | 时区（建议 `Asia/Shanghai`） |
 | `FORCE_HTTPS` | `false` | 设为 `true` 启用 secure cookie（公网部署必须） |
 | `DOCKER_CONTAINER` | — | Docker 自动检测，端口由 env 控制 |
-| `LAWDATA_ROOT` | `/app/lawdb` | 本地法律库根目录（法条原文核验）；目录不存在时该功能自动关闭 |
+| `LDR_LAW_MD_DIR` | `/app/lawdb` | 本地法律库根目录（法条原文核验）；目录不存在时该功能自动关闭 |
 
 ## 数据持久化
 
@@ -508,7 +508,7 @@ chmod -R a+rX /srv/LawData/lawdb
 
 | 现象 | 原因 | 修复 |
 |------|------|------|
-| `/app/lawdb` 不存在或为空 | compose 未挂载，或宿主路径写错 | 检查 `LAWDATA_HOST_PATH`（默认 `../LawData/lawdb`）并 `docker compose up -d` 重建 |
+| `/app/lawdb` 不存在或为空 | compose 未挂载，或宿主路径写错 | 检查 `LDR_LAW_MD_HOST_DIR`（默认 `../LawData/lawdb`）并 `docker compose up -d` 重建 |
 | `Permission denied` | 宿主目录权限不含 `o+r`/`o+x`，容器 uid 10001 读不到 | `chmod -R a+rX <宿主目录>` |
 | SELinux 主机仍拒绝 | 未打 SELinux 标签 | 挂载改为 `:ro,z` |
 | 中文文件名读不到 | 宿主文件名编码非 UTF-8 | 统一转成 UTF-8 文件名 |

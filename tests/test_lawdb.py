@@ -188,9 +188,9 @@ class TestResolveLawdbRoot:
         assert resolve_lawdb_root(corpus) == corpus
 
     def test_missing_dir_returns_none(self, tmp_path, monkeypatch):
-        monkeypatch.delenv("LAWDATA_ROOT", raising=False)
+        monkeypatch.delenv("LDR_LAW_MD_DIR", raising=False)
         import app.settings as s
-        monkeypatch.setattr(s, "LAWDATA_ROOT", tmp_path / "definitely-missing")
+        monkeypatch.setattr(s, "LDR_LAW_MD_DIR", tmp_path / "definitely-missing")
         assert resolve_lawdb_root(str(tmp_path / "nope")) is None
 
 
