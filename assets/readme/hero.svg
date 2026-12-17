@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">Legal Mail Router — 邮件智能分析转发系统</title>
+  <desc id="desc">Legal Mail Router 把律所邮箱里的新邮件按文书类型分组、识别并审核，再将原邮件、分析结论和可选修订稿转发给对应处理人。右侧是收件、识别、审核、分办的流程示意，不是真实案件数据。</desc>
+
+  <rect width="1200" height="440" rx="28" fill="#0F2340"/>
+
+  <!-- 品牌与价值主张 -->
+  <g id="title-block" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif">
+    <rect x="64" y="52" width="28" height="3" fill="#D4A843"/>
+    <text x="104" y="60" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="20" font-weight="700" fill="#D4A843" letter-spacing="1.8">LEGAL MAIL ROUTER / v2.0.0</text>
+
+    <text x="60" y="164" font-family="Georgia, 'Times New Roman', serif" font-size="88" font-weight="700" fill="#FBF7EE" letter-spacing="-1">Legal Mail</text>
+    <text x="60" y="250" font-family="Georgia, 'Times New Roman', serif" font-size="88" font-weight="700" fill="#FBF7EE" letter-spacing="-1">Router<tspan fill="#D4A843">.</tspan></text>
+
+    <text x="64" y="302" font-size="34" font-weight="700" fill="#FBF7EE">邮件智能分析转发系统</text>
+    <text x="64" y="346" font-size="25" fill="#C7D3E2">先读懂每一份来件，再把它送到该处理的人手里。</text>
+    <text x="64" y="388" font-size="21" fill="#9FB3C8">自动收件  ·  按文书类型审核  ·  规则路由</text>
+  </g>
+
+  <!-- 项目原生的案卷流转单：示意 -->
+  <g id="routing-slip" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif">
+    <rect x="748" y="44" width="392" height="364" rx="16" fill="#08172B" opacity="0.35"/>
+    <rect x="744" y="38" width="392" height="364" rx="16" fill="#F6F1E7"/>
+    <rect x="744" y="38" width="8" height="364" rx="4" fill="#D4A843"/>
+
+    <text x="780" y="84" font-size="23" font-weight="700" fill="#0F2340">收件登记</text>
+    <text x="1100" y="82" text-anchor="end" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#7A6A50" letter-spacing="1.2">INTAKE SLIP · 示意</text>
+    <line x1="780" y1="104" x2="1100" y2="104" stroke="#D8CDB8" stroke-width="1.5"/>
+
+    <text x="780" y="143" font-size="18" fill="#7A6A50">来件</text>
+    <text x="844" y="144" font-size="22" font-weight="700" fill="#0F2340">设备采购合同 · 修订稿</text>
+
+    <text x="780" y="185" font-size="18" fill="#7A6A50">附件</text>
+    <rect x="844" y="162" width="142" height="32" rx="7" fill="#E8E0D1"/>
+    <text x="853" y="184" font-size="18" fill="#243B55">合同正文.docx</text>
+    <rect x="994" y="162" width="114" height="32" rx="7" fill="#E8E0D1"/>
+    <text x="1003" y="184" font-size="18" fill="#243B55">签章页.pdf</text>
+
+    <line x1="780" y1="216" x2="1100" y2="216" stroke="#E1D8C6" stroke-width="1.5"/>
+
+    <circle cx="794" cy="254" r="15" fill="#0F2340"/>
+    <text x="794" y="260" text-anchor="middle" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="16" font-weight="700" fill="#FBF7EE">01</text>
+    <text x="824" y="262" font-size="23" font-weight="700" fill="#0F2340">识别</text>
+    <text x="908" y="262" font-size="22" fill="#243B55">合同协议</text>
+
+    <circle cx="794" cy="303" r="15" fill="#0F2340"/>
+    <text x="794" y="309" text-anchor="middle" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="16" font-weight="700" fill="#FBF7EE">02</text>
+    <text x="824" y="311" font-size="23" font-weight="700" fill="#0F2340">审核</text>
+    <text x="908" y="311" font-size="22" fill="#243B55">风险分级 · 修订建议</text>
+
+    <circle cx="794" cy="352" r="15" fill="#0F2340"/>
+    <text x="794" y="358" text-anchor="middle" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="16" font-weight="700" fill="#FBF7EE">03</text>
+    <text x="824" y="360" font-size="23" font-weight="700" fill="#0F2340">分办</text>
+    <text x="908" y="360" font-size="22" font-weight="700" fill="#0F2340">→ 合同业务组</text>
+  </g>
+</svg>

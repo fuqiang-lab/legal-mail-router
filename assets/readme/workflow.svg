@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-labelledby="title desc">
+  <title id="title">Legal Mail Router 处理流程示意</title>
+  <desc id="desc">新邮件经过收件、整理、识别、审核、分办五个阶段。分办时，低置信度且被判为非法律文书或其他法律文书的邮件会被跳过；命中任一规则的目标去重后转发，全部未命中则尝试默认邮箱；识别失败的组不参与匹配，全部组失败则整封不转发。</desc>
+
+  <rect width="1200" height="640" rx="28" fill="#F6F1E7"/>
+
+  <g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif">
+    <text x="64" y="72" font-size="42" font-weight="700" fill="#0F2340">从一封新邮件，到一次有依据的分办</text>
+    <text x="1136" y="70" text-anchor="end" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="19" font-weight="700" fill="#8A5A12" letter-spacing="1.8">PROCESS MAP / 01</text>
+    <line x1="64" y1="98" x2="1136" y2="98" stroke="#D8CDB8" stroke-width="1.5"/>
+    <line x1="64" y1="98" x2="132" y2="98" stroke="#D4A843" stroke-width="4"/>
+
+    <!-- 五段主链路 -->
+    <g id="main-track">
+      <line x1="86" y1="150" x2="966" y2="150" stroke="#C9B897" stroke-width="2.5"/>
+      <path d="M188 142 L200 150 L188 158 Z" fill="#D4A843"/>
+      <path d="M408 142 L420 150 L408 158 Z" fill="#D4A843"/>
+      <path d="M628 142 L640 150 L628 158 Z" fill="#D4A843"/>
+      <path d="M848 142 L860 150 L848 158 Z" fill="#D4A843"/>
+
+      <g id="stage-01">
+        <circle cx="86" cy="150" r="22" fill="#0F2340"/>
+        <text x="86" y="157" text-anchor="middle" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="20" font-weight="700" fill="#FBF7EE">01</text>
+        <text x="64" y="212" font-size="29" font-weight="700" fill="#0F2340">收件</text>
+        <text x="64" y="252" font-size="20" fill="#3D4C5E">IMAP 定时拉取</text>
+        <text x="64" y="284" font-size="20" fill="#3D4C5E">查重与发件人过滤</text>
+        <text x="64" y="316" font-size="20" fill="#3D4C5E">保留原始附件</text>
+      </g>
+
+      <g id="stage-02">
+        <circle cx="306" cy="150" r="22" fill="#0F2340"/>
+        <text x="306" y="157" text-anchor="middle" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="20" font-weight="700" fill="#FBF7EE">02</text>
+        <text x="284" y="212" font-size="29" font-weight="700" fill="#0F2340">整理</text>
+        <text x="284" y="252" font-size="20" fill="#3D4C5E">可选：按文书分组</text>
+        <text x="284" y="284" font-size="20" fill="#3D4C5E">提取正文与图片</text>
+        <text x="284" y="316" font-size="20" fill="#3D4C5E">扫描件可走 OCR</text>
+      </g>
+
+      <g id="stage-03">
+        <circle cx="526" cy="150" r="22" fill="#0F2340"/>
+        <text x="526" y="157" text-anchor="middle" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="20" font-weight="700" fill="#FBF7EE">03</text>
+        <text x="504" y="212" font-size="29" font-weight="700" fill="#0F2340">识别</text>
+        <text x="504" y="252" font-size="20" fill="#3D4C5E">判定文书类型</text>
+        <text x="504" y="284" font-size="20" fill="#3D4C5E">非法律文书可跳过</text>
+        <text x="504" y="316" font-size="20" fill="#3D4C5E">识别失败不路由</text>
+      </g>
+
+      <g id="stage-04">
+        <circle cx="746" cy="150" r="22" fill="#0F2340"/>
+        <text x="746" y="157" text-anchor="middle" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="20" font-weight="700" fill="#FBF7EE">04</text>
+        <text x="724" y="212" font-size="29" font-weight="700" fill="#0F2340">审核</text>
+        <text x="724" y="252" font-size="20" fill="#3D4C5E">用该类型专属提示词</text>
+        <text x="724" y="284" font-size="20" fill="#3D4C5E">按需检索、核验法条</text>
+        <text x="724" y="316" font-size="20" fill="#3D4C5E">形成分级审核结论</text>
+      </g>
+
+      <g id="stage-05">
+        <circle cx="966" cy="150" r="22" fill="#0F2340"/>
+        <text x="966" y="157" text-anchor="middle" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="20" font-weight="700" fill="#FBF7EE">05</text>
+        <text x="944" y="212" font-size="29" font-weight="700" fill="#0F2340">分办</text>
+        <text x="944" y="252" font-size="20" fill="#3D4C5E">生成报告、修订稿</text>
+        <text x="944" y="284" font-size="20" fill="#3D4C5E">命中规则合并去重</text>
+        <text x="944" y="316" font-size="20" fill="#3D4C5E">SMTP 重试与切换</text>
+      </g>
+    </g>
+
+    <!-- 路由判定 -->
+    <g id="routing-logic">
+      <line x1="64" y1="354" x2="1136" y2="354" stroke="#D8CDB8" stroke-width="1.5"/>
+      <text x="64" y="398" font-size="25" font-weight="700" fill="#0F2340">分办判定</text>
+      <text x="1136" y="396" text-anchor="end" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="18" fill="#8A5A12" letter-spacing="1.6">ROUTING LOGIC</text>
+
+      <g font-size="21">
+        <text x="64" y="444" font-weight="600" fill="#0F2340">低置信度且为「非法律文书 / 其他法律文书」 <tspan fill="#A86F17">→</tspan> <tspan font-weight="400" fill="#687786">跳过，不转发</tspan></text>
+        <text x="64" y="484" font-weight="600" fill="#0F2340">命中任一规则（按邮箱 / 按文书类型） <tspan fill="#A86F17">→</tspan> <tspan font-weight="400" fill="#243B55">同一目标只发一次</tspan></text>
+        <text x="64" y="524" font-weight="600" fill="#0F2340">全部规则未命中 <tspan fill="#A86F17">→</tspan> <tspan font-weight="400" fill="#243B55">有默认邮箱则兜底；未配置则标记失败</tspan></text>
+        <text x="64" y="564" font-weight="600" fill="#0F2340">某组识别失败 <tspan fill="#A86F17">→</tspan> <tspan font-weight="400" fill="#243B55">该组不参与匹配；全部失败则整封不转发</tspan></text>
+      </g>
+    </g>
+
+    <text x="64" y="606" font-size="18" fill="#6B7A8A">流程示意 · 规则启用状态、监控邮箱范围与各开关以实际配置为准</text>
+  </g>
+</svg>
